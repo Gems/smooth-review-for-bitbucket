@@ -4,7 +4,7 @@
   <img src="icons/icon-256.png" alt="" width="96" height="96">
 </p>
 
-A browser extension for Chrome, Firefox, and Safari. On Bitbucket Cloud pull-request pages, it adds two icon buttons to the header of each changed Markdown file, next to **Viewed**: **Rich diff** shows the rendered file with the changes marked, and **Diff** shows Bitbucket's diff. In a changed paragraph, only the changed words are highlighted. The selected mode applies to all Markdown files and stays after a page reload.
+A browser extension for Chrome, Firefox, and Safari. On Bitbucket Cloud pull-request pages, it adds two icon buttons to the header of each changed Markdown file, next to **Viewed**: **Rich diff** shows the rendered file with the changes marked, and **Diff** shows Bitbucket's diff. In a changed paragraph, only the changed words are highlighted. In added and removed paragraphs, list items, and table rows, the words are highlighted, not the whole block. An added or removed file has no highlights, only the colored bars at the right edge. The selected mode applies to all Markdown files and stays after a page reload.
 
 **Rich diff** follows Bitbucket's setting **Whitespace changes** (the gear button in the filter bar, group **Show**). While the setting is off, blocks, table rows, and code lines that changed only in whitespace show as unchanged, for example a reflowed paragraph or a reindented code line. A new value applies when you save the setting.
 

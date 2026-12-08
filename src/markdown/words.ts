@@ -1,4 +1,4 @@
-// Word-level and line-level marks (spec R17–R20, D14, D17, D18).
+// Word-level and line-level marks (spec R17–R20, R46, D14, D17, D18, D59).
 // Works on rendered, sanitized nodes. Builds marks with DOM methods only (I2).
 import { diffArrays } from "diff";
 import { align, itemScore, MIN_WORD_SIMILARITY, rowKey, similarity, withoutWhitespace, type DiffOptions, type Item } from "./blocks";
@@ -12,6 +12,9 @@ export const INS_CLASS = "brx-ins";
 export const DEL_CLASS = "brx-del";
 export const INS_LINE_CLASS = "brx-ins-line";
 export const DEL_LINE_CLASS = "brx-del-line";
+/** A horizontal rule in a fully added or removed node (spec R46). */
+export const INS_RULE_CLASS = "brx-ins-rule";
+export const DEL_RULE_CLASS = "brx-del-rule";
 export const ROW_ADDED_CLASS = "brx-tr-added";
 export const ROW_REMOVED_CLASS = "brx-tr-removed";
 /** Empty rows and lines that keep the two sides of a side-by-side view aligned. */
@@ -308,6 +311,46 @@ export function markWordSides<T extends Node>(oldNode: T, newNode: T): SideMarks
   return changed === null ? null : { old, new: neu, changed };
 }
 
+/** A fully added or a fully removed block, list item, or table row (spec R46). */
+export type WholeKind = "added" | "removed";
+
+/** Whether a node is below one of the elements, inside the root. */
+function inside(node: Node, elements: Set<Node>, root: Node): boolean {
+  for (let p = node.parentNode; p && p !== root; p = p.parentNode) if (elements.has(p)) return true;
+  return false;
+}
+
+/**
+ * Marks all content of a fully added or removed node in place (spec R46, D59):
+ * each run of adjacent atoms goes into <ins> or <del>, so the text keeps its
+ * formatting, and each line of a rendered code block becomes an added or a
+ * removed line. A rule gets a class for the bar color. Notes get no marks.
+ * No diff runs, so the atom limit does not apply.
+ */
+export function markAll<T extends Node>(node: T, kind: WholeKind): T {
+  const doc = node.ownerDocument ?? document;
+  const lineClass = kind === "added" ? INS_LINE_CLASS : DEL_LINE_CLASS;
+  const skip = new Set<Node>();
+  const root = node as unknown as ParentNode;
+  for (const code of Array.from(root.querySelectorAll("pre > code"))) {
+    if (code.childElementCount > 0) continue;
+    code.replaceChildren(...splitLines(code.textContent ?? "").map((line) => lineSpan(doc, line, lineClass)));
+    skip.add(code);
+  }
+  for (const notes of Array.from(root.querySelectorAll(".brx-notes"))) skip.add(notes);
+  for (const hr of Array.from(root.querySelectorAll("hr"))) hr.classList.add(kind === "added" ? INS_RULE_CLASS : DEL_RULE_CLASS);
+  const atoms = collect(node).filter((atom) => !inside(atom.node, skip, node));
+  if (kind === "added") wrapAtoms(atoms, "ins", INS_CLASS);
+  else wrapAtoms(atoms, "del", DEL_CLASS);
+  node.normalize();
+  return node;
+}
+
+/** Marks every cell of a fully added or removed table row (spec R46). */
+function markRowAll(row: HTMLTableRowElement, kind: WholeKind): void {
+  for (const cell of Array.from(row.cells)) markAll(cell, kind);
+}
+
 function findTable(node: Node): HTMLTableElement | null {
   if (node instanceof HTMLTableElement) return node;
   return (node as unknown as ParentNode).querySelector?.("table") ?? null;
@@ -436,7 +479,8 @@ function setBodyRows(table: HTMLTableElement, rows: HTMLTableRowElement[]): void
  * Marks for two rendered tables with the same number of columns (spec R19).
  * Body rows are aligned like blocks. Paired rows and the header get word marks
  * per cell. Added rows get the class brx-tr-added. Removed rows get the class
- * brx-tr-removed and are shown in their old position.
+ * brx-tr-removed and are shown in their old position. The words of added and
+ * removed rows are marked (spec R46).
  * With `ignoreWhitespace`, rows that differ only in whitespace are equal (D52).
  * Null when the numbers of columns differ or a cell is over the atom limit.
  */
@@ -454,10 +498,12 @@ export function markTable<T extends Node>(oldNode: T, newNode: T, options: DiffO
       ordered.push(pair.new);
     } else if (pair.old) {
       pair.old.classList.add(ROW_REMOVED_CLASS);
+      markRowAll(pair.old, "removed");
       ordered.push(pair.old);
       changed = true;
     } else if (pair.new) {
       pair.new.classList.add(ROW_ADDED_CLASS);
+      markRowAll(pair.new, "added");
       ordered.push(pair.new);
       changed = true;
     } else {
@@ -481,7 +527,7 @@ function fillerRow(doc: Document, cells: number): HTMLTableRowElement {
  * Both tables get the same number of body rows in the same order: a removed
  * row (class brx-tr-removed) has an empty filler row on the new side, and an
  * added row (class brx-tr-added) has one on the old side. Paired rows get side
- * marks per cell. Null in the same cases as the function markTable.
+ * marks per cell, and the words of added and removed rows are marked (R46). Null in the same cases as the function markTable.
  */
 export function markTableSides<T extends Node>(oldNode: T, newNode: T, options: DiffOptions = {}): SideMarks<T> | null {
   const old = oldNode.cloneNode(true) as T;
@@ -501,11 +547,13 @@ export function markTableSides<T extends Node>(oldNode: T, newNode: T, options: 
       right.push(pair.new);
     } else if (pair.old) {
       pair.old.classList.add(ROW_REMOVED_CLASS);
+      markRowAll(pair.old, "removed");
       left.push(pair.old);
       right.push(fillerRow(t.newTable.ownerDocument, columns));
       changed = true;
     } else if (pair.new) {
       pair.new.classList.add(ROW_ADDED_CLASS);
+      markRowAll(pair.new, "added");
       left.push(fillerRow(t.oldTable.ownerDocument, columns));
       right.push(pair.new);
       changed = true;

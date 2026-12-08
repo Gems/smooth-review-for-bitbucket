@@ -68,3 +68,18 @@ Each region has its own load balancer, its own database replica, and its own ale
 | Setting | Description |
 |---|---|
 | `audit.consumer.session-cache.max-idle-connections-per-node` | Number of sessions to the message broker that each node keeps open while no audit events arrive. A larger value makes the first events after a quiet period faster, but each open session costs memory on the broker. |
+
+## Rollback
+
+A release that fails its health checks rolls back to the last good image **without** a person. See the [rollback notes](rollback.md).
+
+> Each migration must stay compatible with the previous release.
+
+```bash
+make rollback TAG=previous
+make verify
+```
+
+---
+
+![Rollback flow](https://images.example/rollback.png)

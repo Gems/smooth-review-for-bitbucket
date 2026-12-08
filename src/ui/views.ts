@@ -2,7 +2,7 @@
 import type { Tokens } from "marked";
 import { FRONT_MATTER, type Block, type BlockOp, type DiffOptions, type FrontMatterToken } from "../markdown/blocks";
 import { FRONT_MATTER_CLASS, loadGatedImage, renderListItem, renderTokens, type FileRef } from "../markdown/render";
-import { markCodeLines, markTable, markWords, type MarkResult } from "../markdown/words";
+import { markAll, markCodeLines, markTable, markWords, type MarkResult, type WholeKind } from "../markdown/words";
 import { collapseUnchanged, ENTIRE_BUTTON_CLASS, expandGap, GAP_BUTTON_CLASS, isEntireFile, setEntireFile, type Expand } from "./gaps";
 import { CHANGE_KINDS, countChanges, goToChange, SHORTCUTS, type ChangeKind, type Direction } from "./navigate";
 import { keepHeaderEvents, strokeIcon } from "./switch";
@@ -54,6 +54,16 @@ function renderBlock(block: Block, file: FileRef | null): DocumentFragment {
   return renderTokens([block.token], file);
 }
 
+/**
+ * A fully added or removed block with all its content marked instead of a tint
+ * (spec R46, D59). In an added or removed file (R4), one file reference is
+ * missing, and the block has no marks: only its bar shows the change.
+ */
+export function renderWhole(block: Block, input: ViewInput, kind: WholeKind): DocumentFragment {
+  const node = renderBlock(block, kind === "added" ? input.newFile : input.oldFile);
+  return input.oldFile && input.newFile ? markAll(node, kind) : node;
+}
+
 /** Word, line, or cell marks for a modified block pair; null to fall back to removed + added. */
 function markPair(op: Extract<BlockOp, { op: "modified" }>, input: ViewInput, doc: Document): MarkResult<Node> | null {
   const { oldFile, newFile, options = {} } = input;
@@ -98,6 +108,9 @@ function listItems(op: Extract<BlockOp, { op: "list" }>, oldFile: FileRef | null
   const newList = op.new.token as Tokens.List;
   const oldItem = (b: Block) => renderListItem(oldList, b.token as Tokens.ListItem, oldFile);
   const newItem = (b: Block) => renderListItem(newList, b.token as Tokens.ListItem, newFile);
+  // A fully removed or added item has its content marked (R46).
+  const removed = (b: Block): ItemRender => ({ li: markAll(oldItem(b), "removed"), kind: "removed", notes: [] });
+  const added = (b: Block): ItemRender => ({ li: markAll(newItem(b), "added"), kind: "added", notes: [] });
   const out: ItemRender[] = [];
   for (const item of op.items) {
     switch (item.op) {
@@ -105,16 +118,16 @@ function listItems(op: Extract<BlockOp, { op: "list" }>, oldFile: FileRef | null
         out.push({ li: newItem(item.new), kind: "equal", notes: [] });
         break;
       case "removed":
-        out.push({ li: oldItem(item.old), kind: "removed", notes: [] });
+        out.push(removed(item.old));
         break;
       case "added":
-        out.push({ li: newItem(item.new), kind: "added", notes: [] });
+        out.push(added(item.new));
         break;
       case "modified":
       case "list": {
         const marks = markWords(oldItem(item.old), newItem(item.new));
         if (!marks) {
-          out.push({ li: oldItem(item.old), kind: "removed", notes: [] }, { li: newItem(item.new), kind: "added", notes: [] });
+          out.push(removed(item.old), added(item.new));
         } else {
           // A changed source with the same rendered text has the bar and no marks (R20).
           out.push({ li: marks.unified, kind: "modified", notes: item.notes });
@@ -157,14 +170,14 @@ function documentView(input: ViewInput, doc: Document): HTMLElement {
     if (op.op === "equal") {
       root.append(blockBox(doc, "equal", renderBlock(op.new, input.newFile)));
     } else if (op.op === "removed") {
-      root.append(blockBox(doc, "removed", renderBlock(op.old, input.oldFile)));
+      root.append(blockBox(doc, "removed", renderWhole(op.old, input, "removed")));
     } else if (op.op === "added") {
-      root.append(blockBox(doc, "added", renderBlock(op.new, input.newFile)));
+      root.append(blockBox(doc, "added", renderWhole(op.new, input, "added")));
     } else if (op.op === "modified") {
       const marks = markPair(op, input, doc);
       if (!marks) {
-        root.append(blockBox(doc, "removed", renderBlock(op.old, input.oldFile)));
-        root.append(blockBox(doc, "added", renderBlock(op.new, input.newFile)));
+        root.append(blockBox(doc, "removed", renderWhole(op.old, input, "removed")));
+        root.append(blockBox(doc, "added", renderWhole(op.new, input, "added")));
       } else {
         // A changed source with the same rendered text has the bar and no marks (R20).
         root.append(blockBox(doc, "modified", marks.unified, op.notes));

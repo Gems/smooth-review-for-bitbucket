@@ -1,13 +1,13 @@
-// Side-by-side layout of the rich diff (spec R30, R31, D33, D34): the old
+// Side-by-side layout of the rich diff (spec R30, R31, R46, D33, D34): the old
 // document on the left and the new one on the right. Each block operation,
 // list item, and table pair is one row, so the two sides stay aligned.
 import type { Tokens } from "marked";
 import { FRONT_MATTER, type Block, type BlockOp, type FrontMatterToken } from "../markdown/blocks";
 import { FRONT_MATTER_CLASS, renderListItem, renderTokens, type FileRef } from "../markdown/render";
-import { markCodeSides, markTableSides, markWordSides, type SideMarks } from "../markdown/words";
+import { markAll, markCodeSides, markTableSides, markWordSides, type SideMarks } from "../markdown/words";
 import { collapseUnchanged, expandAll, isEntireFile } from "./gaps";
 import { wrapForTextWidth } from "./text-width";
-import { buildView, el, listContainer, notesEl, SPLIT_CLASS, SPLIT_VIEW_CLASS, startOf, type ViewInput } from "./views";
+import { buildView, el, listContainer, notesEl, renderWhole, SPLIT_CLASS, SPLIT_VIEW_CLASS, startOf, type ViewInput } from "./views";
 
 export { SPLIT_CLASS, SPLIT_VIEW_CLASS };
 
@@ -108,6 +108,9 @@ function listRows(op: ListOp, oldFile: FileRef | null, newFile: FileRef | null, 
   };
   const oldItem = (b: Block) => renderListItem(oldList, b.token as Tokens.ListItem, oldFile);
   const newItem = (b: Block) => renderListItem(newList, b.token as Tokens.ListItem, newFile);
+  // A fully removed or added item has its content marked (R46).
+  const removed = (b: Block) => add("removed", markAll(oldItem(b), "removed"), null);
+  const added = (b: Block) => add("added", null, markAll(newItem(b), "added"));
 
   for (const item of op.items) {
     switch (item.op) {
@@ -115,10 +118,10 @@ function listRows(op: ListOp, oldFile: FileRef | null, newFile: FileRef | null, 
         add("equal", oldItem(item.old), newItem(item.new));
         break;
       case "removed":
-        add("removed", oldItem(item.old), null);
+        removed(item.old);
         break;
       case "added":
-        add("added", null, newItem(item.new));
+        added(item.new);
         break;
       case "modified":
       case "list": {
@@ -126,8 +129,8 @@ function listRows(op: ListOp, oldFile: FileRef | null, newFile: FileRef | null, 
         if (marks) {
           add("modified", marks.old, marks.new, item.notes);
         } else {
-          add("removed", oldItem(item.old), null);
-          add("added", null, newItem(item.new));
+          removed(item.old);
+          added(item.new);
         }
         break;
       }
@@ -144,14 +147,14 @@ export function buildSideBySide(input: ViewInput, doc: Document = document): HTM
     if (op.op === "equal") {
       root.append(row(doc, "brx-block-equal", renderBlock(op.old, oldFile), renderBlock(op.new, newFile)));
     } else if (op.op === "removed") {
-      root.append(row(doc, "brx-block-removed", renderBlock(op.old, oldFile), null));
+      root.append(row(doc, "brx-block-removed", renderWhole(op.old, input, "removed"), null));
     } else if (op.op === "added") {
-      root.append(row(doc, "brx-block-added", null, renderBlock(op.new, newFile)));
+      root.append(row(doc, "brx-block-added", null, renderWhole(op.new, input, "added")));
     } else if (op.op === "modified") {
       const marks = markSides(op, input, doc);
       if (!marks) {
-        root.append(row(doc, "brx-block-removed", renderBlock(op.old, oldFile), null));
-        root.append(row(doc, "brx-block-added", null, renderBlock(op.new, newFile)));
+        root.append(row(doc, "brx-block-removed", renderWhole(op.old, input, "removed"), null));
+        root.append(row(doc, "brx-block-added", null, renderWhole(op.new, input, "added")));
       } else if (op.new.token.type === "table") {
         root.append(tableRow(doc, marks, op.notes));
       } else {

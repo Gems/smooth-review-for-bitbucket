@@ -65,3 +65,13 @@ Each region has its own load balancer, its own database replica, and its own ale
 | Setting | Description |
 |---|---|
 | `audit.consumer.session-cache.max-idle-connections-per-node` | Number of sessions to the message broker that each node keeps open while no audit events arrive. |
+
+## Manual failover
+
+The on-call engineer moves traffic by hand in the **load balancer** console, as the [failover runbook](failover.md) says.
+
+> Never start a manual failover while a schema migration is running.
+
+```bash
+./failover.sh --from us-east --to eu-west
+```

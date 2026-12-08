@@ -1,5 +1,6 @@
 /* All classes use the prefix brx-. Colors are custom properties with light
-   and dark values (spec R15). */
+   and dark values (spec R15). The mark colors are those of spec D59: in the
+   dark theme, marked text keeps the color of its parent. */
 
 :root {
   --brx-fg: #172b4d;
@@ -8,9 +9,9 @@
   --brx-bg-subtle: #f4f5f7;
   --brx-border: #dfe1e6;
   --brx-accent: #0c66e4;
-  --brx-ins-bg: #ccf5d6;
+  --brx-ins-bg: #e8faed;
   --brx-ins-fg: #0b5323;
-  --brx-del-bg: #ffd5d2;
+  --brx-del-bg: #ffeceb;
   --brx-del-fg: #8f1d10;
   --brx-added-bar: #22a06b;
   --brx-removed-bar: #e2483d;
@@ -26,10 +27,10 @@ html[data-color-mode="dark"] {
   --brx-bg-subtle: #22272b;
   --brx-border: #38414a;
   --brx-accent: #579dff;
-  --brx-ins-bg: #164b35;
-  --brx-ins-fg: #baf3db;
-  --brx-del-bg: #5d1f1a;
-  --brx-del-fg: #ffd5d2;
+  --brx-ins-bg: #30493d;
+  --brx-ins-fg: currentColor;
+  --brx-del-bg: #583935;
+  --brx-del-fg: currentColor;
   --brx-added-bar: #2abb7f;
   --brx-removed-bar: #f87168;
   --brx-modified-bar: #f5cd47;
@@ -45,10 +46,10 @@ html[data-color-mode="dark"] {
     --brx-bg-subtle: #22272b;
     --brx-border: #38414a;
     --brx-accent: #579dff;
-    --brx-ins-bg: #164b35;
-    --brx-ins-fg: #baf3db;
-    --brx-del-bg: #5d1f1a;
-    --brx-del-fg: #ffd5d2;
+    --brx-ins-bg: #30493d;
+    --brx-ins-fg: currentColor;
+    --brx-del-bg: #583935;
+    --brx-del-fg: currentColor;
     --brx-added-bar: #2abb7f;
     --brx-removed-bar: #f87168;
     --brx-modified-bar: #f5cd47;
@@ -739,7 +740,8 @@ html[data-brx-reserve] [data-brx-sticky="filters"] + * {
   margin-bottom: 4px;
 }
 
-/* Every changed block and list item has a colored bar at the right edge (R22, D27). */
+/* Every changed block and list item has a colored bar at the right edge (R22, D27).
+   Added and removed blocks have no tint: their content has marks (R46, D59). */
 .brx-block {
   margin: 0 0 8px;
   padding: 0 10px;
@@ -748,23 +750,24 @@ html[data-brx-reserve] [data-brx-sticky="filters"] + * {
 
 .brx-block-added {
   border-right-color: var(--brx-added-bar);
-  background: color-mix(in srgb, var(--brx-ins-bg) 45%, transparent);
 }
 
 .brx-block-removed {
   border-right-color: var(--brx-removed-bar);
-  background: color-mix(in srgb, var(--brx-del-bg) 45%, transparent);
 }
 
 .brx-block-modified {
   border-right-color: var(--brx-modified-bar);
 }
 
+/* A mark that wraps to the next line has rounded ends on each line (R46). */
 .brx-ins {
   background: var(--brx-ins-bg);
   color: var(--brx-ins-fg);
   text-decoration: none;
   border-radius: 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 .brx-del {
@@ -772,6 +775,8 @@ html[data-brx-reserve] [data-brx-sticky="filters"] + * {
   color: var(--brx-del-fg);
   text-decoration: line-through;
   border-radius: 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 .brx-line {
@@ -788,6 +793,40 @@ html[data-brx-reserve] [data-brx-sticky="filters"] + * {
   text-decoration: line-through;
 }
 
+/* A fully removed block, list item, or row has no line-through (R46, D59). */
+:is(.brx-block-removed, .brx-li-removed, tr.brx-tr-removed) :is(.brx-del, .brx-del-line) {
+  text-decoration: none;
+}
+
+/* An image in a mark has a frame in the bar color; a placeholder has the mark
+   background; a rule in an added or removed block has the bar color (R46). */
+:is(.brx-ins, .brx-del) > img {
+  outline: 2px solid var(--brx-added-bar);
+  outline-offset: 2px;
+}
+
+.brx-del > img {
+  outline-color: var(--brx-removed-bar);
+}
+
+.brx-ins > .brx-img-gate {
+  background: var(--brx-ins-bg);
+}
+
+.brx-del > .brx-img-gate {
+  background: var(--brx-del-bg);
+}
+
+hr.brx-ins-rule {
+  border-style: solid;
+  border-color: var(--brx-added-bar);
+}
+
+hr.brx-del-rule {
+  border-style: solid;
+  border-color: var(--brx-removed-bar);
+}
+
 /* A list item reaches over the block padding, so its bar is on the bar line of the blocks. */
 .brx-li-added,
 .brx-li-removed,
@@ -799,20 +838,10 @@ html[data-brx-reserve] [data-brx-sticky="filters"] + * {
 
 .brx-li-added {
   border-right-color: var(--brx-added-bar);
-  background: color-mix(in srgb, var(--brx-ins-bg) 45%, transparent);
 }
 
 .brx-li-removed {
   border-right-color: var(--brx-removed-bar);
-  background: color-mix(in srgb, var(--brx-del-bg) 45%, transparent);
-}
-
-.brx-view tr.brx-tr-added > * {
-  background: color-mix(in srgb, var(--brx-ins-bg) 60%, transparent);
-}
-
-.brx-view tr.brx-tr-removed > * {
-  background: color-mix(in srgb, var(--brx-del-bg) 60%, transparent);
 }
 
 .brx-li-unnumbered {
@@ -977,16 +1006,6 @@ table:has(> colgroup > col[width]) > :is(thead, tbody, tfoot) > tr > :is(td, th)
 /* The side without a block. */
 .brx-sbs .brx-sbs-empty {
   background: var(--brx-bg-subtle);
-}
-
-.brx-sbs .brx-block-removed > .brx-sbs-old,
-.brx-sbs .brx-li-removed > .brx-sbs-old {
-  background: color-mix(in srgb, var(--brx-del-bg) 45%, transparent);
-}
-
-.brx-sbs .brx-block-added > .brx-sbs-new,
-.brx-sbs .brx-li-added > .brx-sbs-new {
-  background: color-mix(in srgb, var(--brx-ins-bg) 45%, transparent);
 }
 
 /* The side already tells old from new, so removed text has no line-through. */

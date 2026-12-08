@@ -39,12 +39,13 @@ describe("rich diff view", () => {
     expect(texts(v, ".brx-ins-line")).toEqual(["c"]);
   });
 
-  it("shows a table with a new row once and marks only that row", () => {
+  it("shows a table with a new row once and marks only that row (R46)", () => {
     const t = (rows: string) => `| a | b |\n|---|---|\n${rows}`;
     const v = view(t("| 1 | one two three |\n"), t("| 1 | one two three |\n| 3 | four |\n"));
     expect(v.querySelectorAll("table")).toHaveLength(1);
     expect(v.querySelector(".brx-block-modified tr.brx-tr-added")?.textContent?.replace(/\s+/g, "")).toBe("3four");
-    expect(v.querySelector(".brx-block-removed, .brx-block-added, ins, del")).toBeNull();
+    expect(texts(v, "tr.brx-tr-added ins")).toEqual(["3", "four"]);
+    expect(v.querySelector(".brx-block-removed, .brx-block-added, del, tr:not(.brx-tr-added) ins")).toBeNull();
   });
 
   it("shows a one-row table that gets two rows once", () => {
@@ -56,7 +57,8 @@ describe("rich diff view", () => {
     const v = view(old, old + added);
     expect(v.querySelectorAll("table")).toHaveLength(1);
     expect(v.querySelectorAll("tr.brx-tr-added")).toHaveLength(2);
-    expect(v.querySelector(".brx-block-removed, .brx-block-added, ins, del")).toBeNull();
+    expect(v.querySelectorAll("tr.brx-tr-added ins")).toHaveLength(6);
+    expect(v.querySelector(".brx-block-removed, .brx-block-added, del, tr:not(.brx-tr-added) ins")).toBeNull();
   });
 
   it("shows a table with a new column as removed and added", () => {

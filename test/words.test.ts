@@ -171,11 +171,12 @@ describe("markTable", () => {
     expect(texts(r.unified, "ins")).toEqual(["birds"]);
   });
 
-  it("marks an added row and leaves the other rows unmarked", () => {
+  it("marks the words of an added row and leaves the other rows unmarked (R46)", () => {
     const r = markT(["| a | one |", "| c | three |"], ["| a | one |", "| b | two |", "| c | three |"]);
     expect(r.changed).toBe(true);
     expect(texts(r.unified, ADDED).map(noSpace)).toEqual(["btwo"]);
-    expect(r.unified.querySelector(`ins, del, ${REMOVED}`)).toBeNull();
+    expect(texts(r.unified, `${ADDED} td > ins`)).toEqual(["b", "two"]);
+    expect(r.unified.querySelector(`del, tr:not(${ADDED}) ins, ${REMOVED}`)).toBeNull();
   });
 
   it("shows a removed row in its old position in the unified table", () => {
@@ -190,7 +191,7 @@ describe("markTable", () => {
       ["| db | DOWN while the service cannot reach the database. |", "| audit | UP with a pending count. |", "| ssl | Certificate expired. |"],
     );
     expect(texts(r.unified, "del")).toEqual(["its"]);
-    expect(texts(r.unified, "ins")).toEqual(["the"]);
+    expect(texts(r.unified, `tr:not(${ADDED}) ins`)).toEqual(["the"]);
     expect(texts(r.unified, ADDED).map(noSpace)).toEqual(["auditUPwithapendingcount."]);
     expect(rowTexts(r.unified)).toHaveLength(3);
   });
@@ -225,7 +226,7 @@ describe("markTable", () => {
     expect(texts(r.unified, ADDED).map(noSpace)).toEqual(["2Scantheimageforknownvulnerabilities"]);
     expect(r.unified.querySelector(REMOVED)).toBeNull();
     expect(texts(r.unified, "td del")).toEqual(["2", "3"]);
-    expect(texts(r.unified, "td ins")).toEqual(["3", "4"]);
+    expect(texts(r.unified, `tr:not(${ADDED}) td ins`)).toEqual(["3", "4"]);
   });
 
   it("marks words in a changed header", () => {

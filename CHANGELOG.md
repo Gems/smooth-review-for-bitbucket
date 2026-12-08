@@ -1,5 +1,9 @@
 # Change log
 
+## 2026-12-08
+
+- In **Rich diff**, the green and red highlights are calmer. Added and removed paragraphs, list items, and table rows highlight their words instead of the whole block, row, or cell, and removed blocks have no line-through. An added or removed file shows only the colored bars at the right edge, with no highlights.
+
 ## 2026-12-03
 
 - With **Load files → Individually**, the mode switch of a Markdown file shows at once after a switch to the file, not a quarter of a second later.
