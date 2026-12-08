@@ -428,10 +428,12 @@ export function createApp(env: AppEnv) {
   }
 
   /**
-   * Bitbucket's j or k, from the keyboard, relayed (R37), or sent by R33.
+   * Bitbucket's j, k, or v, from the keyboard, relayed (R37), or sent by R33.
    * Bitbucket names the new file in the URL hash with history.pushState in the
    * same task, without a hashchange event, so the next task reads it. When the
-   * hash names another file, the file tree follows it (spec R44, D56).
+   * hash names another file, the file tree follows it (spec R44, D56). The key
+   * v goes to another file only when it marks a file as viewed with "Load
+   * files: Individually"; otherwise the hash stays.
    */
   function onKeyPress(event: KeyboardEvent): void {
     const direction = fileSwitchKey(event);

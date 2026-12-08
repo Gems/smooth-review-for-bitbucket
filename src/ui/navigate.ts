@@ -186,13 +186,15 @@ export function relayedShortcut(event: KeyboardEvent): string | null {
 }
 
 /**
- * The direction of Bitbucket's shortcut j (next file) or k (previous file) in
- * a keypress event: from the keyboard, relayed (R37), or sent by R33. Null for
- * other keys (spec R44, D56).
+ * The direction of a Bitbucket shortcut that can go to another file, in a
+ * keypress event: from the keyboard, relayed (R37), or sent by R33. These are
+ * j (next file), k (previous file), and v (mark file as viewed: with "Load
+ * files: Individually" it goes on to the next file that is not viewed). Null
+ * for other keys (spec R44, D56).
  */
 export function fileSwitchKey(event: KeyboardEvent): Direction | null {
   if (!isShortcutKey(event)) return null;
-  return event.key === "j" ? 1 : event.key === "k" ? -1 : null;
+  return event.key === "j" || event.key === "v" ? 1 : event.key === "k" ? -1 : null;
 }
 
 /** The number of next files that the file tree shows in the direction of a key (spec R44, D56). */

@@ -2,6 +2,7 @@
 
 ## 2026-12-08
 
+- With **Load files → Individually**, the file tree also follows the key `v`: when it marks a file as viewed and goes on to the next file that is not viewed, the tree shows the entry of that file and the next three files.
 - In **Rich diff**, the green and red highlights are calmer. Added and removed paragraphs, list items, and table rows highlight their words instead of the whole block, row, or cell, and removed blocks have no line-through. An added or removed file shows only the colored bars at the right edge, with no highlights.
 
 ## 2026-12-03

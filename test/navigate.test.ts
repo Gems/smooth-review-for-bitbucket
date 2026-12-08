@@ -320,8 +320,15 @@ describe("file tree that follows the keys (R44, D56)", () => {
       expect(key({ key: "k" })).toBe(-1);
     });
 
+    it("takes Bitbucket's v forward: it goes on to the next file that is not viewed (R44)", () => {
+      expect(key({ key: "v" })).toBe(1);
+      expect(key({ key: "v", metaKey: true })).toBeNull();
+      expect(key({ key: "v" }, document.createElement("textarea"))).toBeNull();
+    });
+
     it("ignores other keys, modifiers, and text fields (R44)", () => {
       expect(key({ key: "J", shiftKey: true })).toBeNull();
+      expect(key({ key: "V", shiftKey: true })).toBeNull();
       expect(key({ key: "e" })).toBeNull();
       expect(key({ key: "j", ctrlKey: true })).toBeNull();
       expect(key({ key: "k", metaKey: true })).toBeNull();

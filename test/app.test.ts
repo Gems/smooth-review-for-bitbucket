@@ -672,11 +672,11 @@ describe("app", () => {
     // src/app.ts is entry 12: below the visible part of the tree (y 100–300) until the tree scrolls.
     const PATHS = ["docs/guide.md", ...Array.from({ length: 10 }, (_, i) => `docs/more-${i}.md`), "docs/later.md", "src/app.ts"];
     let tree: FileTree;
-    // The file that Bitbucket's j or k goes to; null at the last or the first file.
+    // The file that Bitbucket's j, k, or v goes to; null at the last or the first file, and for v that goes to no file.
     let bitbucketTarget: string | null;
-    /** Bitbucket's own j and k: they name the file in the URL hash with pushState, in the same task (D56). */
+    /** Bitbucket's own j, k, and v: they name the file in the URL hash with pushState, in the same task (D56). */
     const bitbucket = (event: KeyboardEvent) => {
-      if ((event.key === "j" || event.key === "k") && bitbucketTarget) history.pushState(null, "", `#chg-${bitbucketTarget}`);
+      if (["j", "k", "v"].includes(event.key) && bitbucketTarget) history.pushState(null, "", `#chg-${bitbucketTarget}`);
     };
     const keypress = (key: string) => document.body.dispatchEvent(new KeyboardEvent("keypress", { key, bubbles: true, cancelable: true }));
     const keydown = (init: KeyboardEventInit) => document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
@@ -752,11 +752,25 @@ describe("app", () => {
       }
     });
 
-    it("does not move the tree when j leaves the hash unchanged (R44)", async () => {
+    it("v that marks a file as viewed with one file at a time moves the tree to the next file that is not viewed (R44)", async () => {
+      const app = await startApp();
+      bitbucketTarget = "docs/more-5.md";
+      try {
+        expect(shownInTree("docs/more-5.md")).toBe(false);
+        keypress("v");
+        await vi.waitFor(() => expect(shownInTree("docs/more-5.md")).toBe(true));
+        expect(tree.entry("docs/more-8.md").getBoundingClientRect().bottom).toBe(300);
+      } finally {
+        app.stop();
+      }
+    });
+
+    it.each(["j", "v"])("does not move the tree when %s leaves the hash unchanged (R44)", async (key) => {
+      // For v: it unmarks a file, or it marks one with Load files → All at once.
       const app = await startApp();
       bitbucketTarget = null;
       try {
-        keypress("j");
+        keypress(key);
         await settle();
         expect(tree.scroller.scrollTop).toBe(0);
       } finally {
@@ -764,10 +778,13 @@ describe("app", () => {
       }
     });
 
-    it("moves the tree after j of a non-Latin layout (R37, R44)", async () => {
+    it.each([
+      ["j", "о", "KeyJ"],
+      ["v", "м", "KeyV"],
+    ])("moves the tree after %s of a non-Latin layout (R37, R44)", async (_, key, code) => {
       const app = await startApp();
       try {
-        keydown({ key: "о", code: "KeyJ" });
+        keydown({ key, code });
         await vi.waitFor(() => expect(shownInTree("src/app.ts")).toBe(true));
       } finally {
         app.stop();

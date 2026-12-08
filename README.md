@@ -16,7 +16,7 @@ The buttons **Narrower text** and **Wider text** set the text width: about 70, 8
 
 On a non-Latin keyboard layout, Bitbucket's own single-key shortcuts, such as `j`, `k`, and `Shift+A`, work with the same physical keys as on the US layout.
 
-When Bitbucket's `j` and `k`, `e` and `Shift+E`, or the buttons ↑ and ↓, go to another file, the file tree scrolls by the smallest distance that shows the entry of that file and the next three files in the same direction, fewer at the end of the list. A tree that you scroll by hand stays where it is until a key goes to another file.
+When Bitbucket's `j` and `k`, `v` (it marks a file as viewed and, with **Load files → Individually**, goes on to the next file that is not viewed), `e` and `Shift+E`, or the buttons ↑ and ↓, go to another file, the file tree scrolls by the smallest distance that shows the entry of that file and the next three files in the same direction, fewer at the end of the list. A tree that you scroll by hand stays where it is until a key goes to another file.
 
 With Bitbucket's setting **Load files → Individually**, the page scrolls to the top of each file you open.
 
