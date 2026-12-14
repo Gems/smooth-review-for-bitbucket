@@ -85,7 +85,19 @@ describe("refresher (B2–B6, B10)", () => {
     t.refresher.update(ON);
     await advance(sec(900));
     expect(t.checks).toEqual([0, 60, 78, 95, 130, 190, 208, 238, 298, 418, 658, 898]);
-    expect(t.refresher.views()).toEqual([{ name: "Pipeline", description: "", url: url(10), state: "inprogress", updatedOn: S, final: false }]);
+    expect(t.refresher.views()).toEqual([{ name: "Pipeline", description: "", url: url(10), state: "inprogress", statusState: "inprogress", updatedOn: S, final: false }]);
+  });
+
+  it("shows a completed run before its status changes, and gives the status state apart (BD24)", async () => {
+    const t = setup();
+    t.runs.set(10, done(10, 80));
+    t.refresher.update(ON);
+    await advance(0);
+    expect(t.refresher.views()?.[0]).toMatchObject({ state: "successful", statusState: "inprogress", final: true });
+    t.runs.set(11, run(11, { state: "COMPLETED", result: "FAILED", stage: null, completedOn: S + sec(30) }));
+    t.setStatuses([status(11, "SUCCESSFUL")]);
+    await advance(IDLE_MS);
+    expect(t.refresher.views()?.[0]).toMatchObject({ state: "failed", statusState: "successful" });
   });
 
   it("does not check and sets no timer while the tab is hidden or another PR tab shows (BI1)", async () => {

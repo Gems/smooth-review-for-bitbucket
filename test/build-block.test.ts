@@ -57,12 +57,13 @@ function setupCards(expanded = true, time = S): Element {
   return document.querySelector('[data-testid="pr-cards-list"]') as Element;
 }
 
-/** A build view; a completed or paused build is final (B5), as the refresher gives it. */
+/** A build view; a completed or paused build is final (B5), and the status of a paused run is in progress, as the refresher gives it. */
 const view = (state: BuildView["state"], extra: Partial<BuildView> = {}): BuildView => ({
   name: "Pipeline",
   description: "",
   url: URL10,
   state,
+  statusState: state === "paused" ? "inprogress" : state,
   updatedOn: S,
   final: ["successful", "failed", "stopped", "paused"].includes(state),
   ...extra,
@@ -125,6 +126,12 @@ describe("icons (BD14)", () => {
     expect(parseIcons({ successful: { ...good, paths: [{ d: "javascript:alert(1)" }] } })).toEqual({});
     expect(parseIcons({ other: good, failed: { ...good, viewBox: "x" } })).toEqual({});
     expect(parseIcons(null)).toEqual({});
+  });
+
+  it("drops a stored shape that two states share, as learned before BD24", () => {
+    const progress = { color: "var(--ds-icon-information, #1D7AFC)", viewBox: "-4 -4 24 24", paths: [{ d: PROGRESS_PATH, fillRule: null, clipRule: null }] };
+    const good = { ...progress, color: "var(--ds-icon-success, #6A9A23)" };
+    expect(parseIcons({ inprogress: progress, successful: progress, failed: progress, stopped: good })).toEqual({ stopped: good });
   });
 });
 
@@ -310,6 +317,44 @@ describe("build block as a copy of Bitbucket's card (B1, BD1, BD13–BD15)", () 
     await Promise.resolve();
     next.render([view("inprogress", { updatedOn: S + 5000 })], S + 6000);
     expect(next.element.querySelector('[role="img"] path')?.getAttribute("d")).toBe(PROGRESS_PATH);
+  });
+
+  it("learns the icon of the status state, not of a run that ended before its status changed (BD24)", () => {
+    // Bitbucket's card shows the status in progress; the run has completed, and the status has the same time.
+    const saved: Icons[] = [];
+    const block = createBuildBlock(document, { icons: { load: async () => ({}), save: (icons) => void saved.push(icons) } });
+    block.render([view("successful", { statusState: "inprogress" })], S);
+    block.place(urls);
+    expect(Object.keys(saved.at(-1) ?? {})).toEqual(["inprogress"]);
+    const icon = block.element.querySelector('.panel-content [role="img"]') as HTMLElement;
+    expect(icon.getAttribute("aria-label")).toBe("Successful");
+    expect(icon.querySelector("path")?.getAttribute("d")).not.toBe(PROGRESS_PATH);
+  });
+
+  it("moves a stored shape from a wrong state to the state of the status (BD24)", async () => {
+    const progress = readIcon(native().querySelector('.panel-content [role="img"]') as Element) ?? undefined;
+    // A stored icon of an old version: the shape of the in-progress icon as the successful icon.
+    const saved: Icons[] = [];
+    const block = createBuildBlock(document, { icons: { load: async () => ({ successful: progress }), save: (icons) => void saved.push(icons) } });
+    await Promise.resolve();
+    block.render([view("inprogress")], S);
+    block.place(urls);
+    expect(saved.at(-1)).toEqual({ inprogress: progress });
+    block.render([view("successful", { updatedOn: S + 1000 })], S + 2000);
+    expect(block.element.querySelector('.panel-content [role="img"] path')?.getAttribute("d")).not.toBe(PROGRESS_PATH);
+  });
+
+  it("keeps a learned shape when the store gives it for another state (BD24)", async () => {
+    const progress = readIcon(native().querySelector('.panel-content [role="img"]') as Element) ?? undefined;
+    const saved: Icons[] = [];
+    const block = createBuildBlock(document, { icons: { load: async () => ({ successful: progress }), save: (icons) => void saved.push(icons) } });
+    // The block learns before the store answers.
+    block.render([view("inprogress")], S);
+    block.place(urls);
+    await Promise.resolve();
+    await Promise.resolve();
+    block.render([view("successful", { updatedOn: S + 1000 })], S + 2000);
+    expect(block.element.querySelector('.panel-content [role="img"] path')?.getAttribute("d")).not.toBe(PROGRESS_PATH);
   });
 
   it("does not learn from a row that shows an older status", () => {

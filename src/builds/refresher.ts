@@ -21,6 +21,12 @@ export type BuildView = {
   description: string;
   url: string;
   state: DisplayState;
+  /**
+   * The state of the commit status alone, as Bitbucket's card shows it. It
+   * differs from `state` while the run has ended and the status is not updated
+   * yet, so the block learns Bitbucket's icons only by this state (BD24).
+   */
+  statusState: DisplayState;
   updatedOn: number;
   /** Final (B5): the schedule does not track a change of this build, so the block shows no check time for it (B13). */
   final: boolean;
@@ -46,7 +52,12 @@ export function displayState(build: Build): DisplayState {
   if (run?.state === "COMPLETED") return run.result === "SUCCESSFUL" ? "successful" : run.result === "STOPPED" ? "stopped" : "failed";
   if (run && waits(run)) return "paused";
   if (run?.state === "IN_PROGRESS" || run?.state === "PENDING") return "inprogress";
-  switch (build.status.state) {
+  return statusDisplayState(build.status);
+}
+
+/** The state of a commit status without its run: the state that Bitbucket's card shows (BD24). */
+export function statusDisplayState(status: BuildStatus): DisplayState {
+  switch (status.state) {
     case "SUCCESSFUL":
       return "successful";
     case "FAILED":
@@ -274,6 +285,7 @@ export function createRefresher(env: RefresherEnv) {
           description: b.status.description,
           url: b.status.url,
           state: displayState(b),
+          statusState: statusDisplayState(b.status),
           updatedOn: b.status.updatedOn,
           final: isFinal(b),
         })) ?? null

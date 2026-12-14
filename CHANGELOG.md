@@ -1,5 +1,9 @@
 # Change log
 
+## 2026-12-14
+
+- The build block on the Overview tab shows a successful or failed build as soon as the pipeline ends. Before, it could show the build in progress for up to 15 minutes, and after that keep the in-progress icon for a finished build.
+
 ## 2026-12-08
 
 - With **Load files → Individually**, the file tree also follows the key `v`: when it marks a file as viewed and goes on to the next file that is not viewed, the tree shows the entry of that file and the next three files.

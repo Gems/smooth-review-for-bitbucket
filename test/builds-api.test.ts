@@ -57,6 +57,17 @@ describe("api (B2)", () => {
     expect(calls).toHaveLength(2);
   });
 
+  it("asks Bitbucket again for statuses and runs, not the browser cache (BD23)", async () => {
+    // Bitbucket sends the statuses with Cache-Control: max-age=900 (checked on 2026-12-14).
+    const { api, calls } = fakeFetcher({
+      [STATUSES_URL]: json({ values: [] }),
+      "/!api/2.0/repositories/ws/repo/pipelines/5": json(runBody(5)),
+    });
+    await api.prStatuses(PR);
+    await api.pipeline("ws/repo", 5);
+    expect(calls.map((c) => c.init.cache)).toEqual(["no-cache", "no-cache"]);
+  });
+
   it("stops after MAX_STATUS_PAGES pages", async () => {
     let page = 0;
     const fetcher = async () => {

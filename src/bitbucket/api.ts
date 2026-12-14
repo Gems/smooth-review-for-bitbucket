@@ -134,13 +134,14 @@ function toEntry(raw: { status?: string; old?: RawCommitFile | null; new?: RawCo
 export type Api = ReturnType<typeof createApi>;
 
 export function createApi(fetcher: Fetcher = defaultFetcher) {
-  async function request(url: string, signal: AbortSignal | undefined, accept: string): Promise<Response> {
+  async function request(url: string, signal: AbortSignal | undefined, accept: string, cache?: RequestCache): Promise<Response> {
     let response: Response;
     try {
       response = await fetcher(url, {
         credentials: "include",
         redirect: "error",
         headers: { Accept: accept },
+        ...(cache ? { cache } : {}),
         ...(signal ? { signal } : {}),
       });
     } catch (err) {
@@ -151,10 +152,18 @@ export function createApi(fetcher: Fetcher = defaultFetcher) {
     return response;
   }
 
-  async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
-    const response = await request(url, signal, "application/json");
+  async function getJson<T>(url: string, signal?: AbortSignal, cache?: RequestCache): Promise<T> {
+    const response = await request(url, signal, "application/json", cache);
     return (await response.json()) as T;
   }
+
+  /**
+   * Data that changes while the page is open: the browser asks Bitbucket again
+   * and does not take its cached copy. Bitbucket sends the build statuses with
+   * `Cache-Control: max-age=900`, so the default cache mode gave the same
+   * statuses for 15 minutes (build-status-refresh B2, BD23).
+   */
+  const fresh = <T>(url: string, signal?: AbortSignal) => getJson<T>(url, signal, "no-cache");
 
   const repoPath = (fullName: string) => `${API_BASE}/repositories/${encodePath(fullName)}`;
 
@@ -202,7 +211,7 @@ export function createApi(fetcher: Fetcher = defaultFetcher) {
       let url: string | undefined = `${repoPath(`${pr.workspace}/${pr.repo}`)}/pullrequests/${pr.id}/statuses?pagelen=100`;
       const statuses: BuildStatus[] = [];
       for (let page = 0; url && page < MAX_STATUS_PAGES; page++) {
-        const raw: RawStatuses = await getJson<RawStatuses>(url, signal);
+        const raw: RawStatuses = await fresh<RawStatuses>(url, signal);
         for (const s of raw.values ?? []) {
           if (!s.key || !s.url) continue;
           statuses.push({
@@ -221,7 +230,7 @@ export function createApi(fetcher: Fetcher = defaultFetcher) {
 
     /** A Bitbucket Pipelines run by its build number (spec B2). */
     async pipeline(fullName: string, buildNumber: number, signal?: AbortSignal): Promise<RunInfo> {
-      const raw = await getJson<RawRun>(`${repoPath(fullName)}/pipelines/${buildNumber}`, signal);
+      const raw = await fresh<RawRun>(`${repoPath(fullName)}/pipelines/${buildNumber}`, signal);
       const createdOn = time(raw.created_on);
       if (createdOn === null || !raw.state?.name) throw new Error("Pipeline data has no start time or state");
       return {

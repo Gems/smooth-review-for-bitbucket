@@ -107,13 +107,17 @@ function validShape(value: unknown): IconShape | null {
   return { color: shape.color, viewBox: shape.viewBox, paths };
 }
 
-/** Reads stored icons; drops every icon that does not have the expected shape. */
+/**
+ * Reads stored icons; drops every icon that does not have the expected shape,
+ * and every shape that two states share. Bitbucket draws each state with its
+ * own icon, so a shared shape was learned for a wrong state, as before BD24.
+ */
 export function parseIcons(value: unknown): Icons {
   const icons: Icons = {};
   if (typeof value !== "object" || value === null) return icons;
-  for (const state of STATES) {
-    const shape = validShape((value as Record<string, unknown>)[state]);
-    if (shape) icons[state] = shape;
+  const shapes = STATES.map((state) => [state, validShape((value as Record<string, unknown>)[state])] as const);
+  for (const [state, shape] of shapes) {
+    if (shape && !shapes.some(([other, known]) => other !== state && sameShape(known ?? undefined, shape))) icons[state] = shape;
   }
   return icons;
 }
@@ -129,7 +133,15 @@ export function readIcon(icon: Element): IconShape | null {
   return validShape({ color: (icon as HTMLElement).style.getPropertyValue("color").trim(), viewBox: svg?.getAttribute("viewBox"), paths });
 }
 
-const sameShape = (a: IconShape | undefined, b: IconShape) => JSON.stringify(a) === JSON.stringify(b);
+function sameShape(a: IconShape | undefined, b: IconShape): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** The icons of `over`, and the icons of `base` whose shapes are not in `over`: a shape belongs to one state (BD24). */
+function mergeIcons(base: Icons, over: Icons): Icons {
+  const kept = Object.entries(base).filter(([, shape]) => !Object.values(over).some((known) => sameShape(known, shape)));
+  return { ...Object.fromEntries(kept), ...over };
+}
 
 /** Draws the icon of a state into an icon element: Bitbucket's shape when it is known, else the extension's. */
 function drawIcon(doc: Document, box: HTMLElement, state: DisplayState, shape: IconShape | undefined): void {
@@ -217,7 +229,7 @@ export function createBuildBlock(doc: Document, options: BuildBlockOptions = {})
   void options.icons
     ?.load()
     .then((loaded) => {
-      icons = { ...loaded, ...icons };
+      icons = mergeIcons(loaded, icons);
       if (last) render(last.builds, last.now);
     })
     .catch(() => undefined);
@@ -407,7 +419,9 @@ export function createBuildBlock(doc: Document, options: BuildBlockOptions = {})
    * Learns the icon of a state from a row of Bitbucket's card when the row
    * shows the same status as the last check: the same link and the same full
    * time in its title (BD14). Bitbucket shows the state as of its page load,
-   * so a row with another time may show another state.
+   * so a row with another time may show another state. The row shows the
+   * state of the commit status, not of the run (BD24), and a shape belongs to
+   * one state only.
    */
   function learn(native: Element): void {
     if (!last) return;
@@ -418,8 +432,8 @@ export function createBuildBlock(doc: Document, options: BuildBlockOptions = {})
       const build = parts.link ? (byUrl.get(parts.link.href) ?? byUrl.get(parts.link.getAttribute("href") ?? "")) : undefined;
       if (!build || !parts.icon || parts.time?.getAttribute("title") !== fullTime(build.updatedOn)) continue;
       const shape = readIcon(parts.icon);
-      if (!shape || sameShape(icons[build.state], shape)) continue;
-      icons = { ...icons, [build.state]: shape };
+      if (!shape || sameShape(icons[build.statusState], shape)) continue;
+      icons = mergeIcons(icons, { [build.statusState]: shape });
       changed = true;
     }
     if (!changed) return;
