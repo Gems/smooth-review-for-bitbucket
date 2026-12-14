@@ -1,4 +1,4 @@
-// Word-level and line-level marks (spec R17–R20, R46, D14, D17, D18, D59).
+// Word-level and line-level marks (spec R17–R20, R46, R47, D14, D17, D18, D59, D61, D62).
 // Works on rendered, sanitized nodes. Builds marks with DOM methods only (I2).
 import { diffArrays } from "diff";
 import { align, itemScore, MIN_WORD_SIMILARITY, rowKey, similarity, withoutWhitespace, type DiffOptions, type Item } from "./blocks";
@@ -12,6 +12,8 @@ export const INS_CLASS = "brx-ins";
 export const DEL_CLASS = "brx-del";
 export const INS_LINE_CLASS = "brx-ins-line";
 export const DEL_LINE_CLASS = "brx-del-line";
+/** A changed code line with word marks: only its marked words changed (spec R47). */
+export const LINE_WORDS_CLASS = "brx-line-words";
 /** A horizontal rule in a fully added or removed node (spec R46). */
 export const INS_RULE_CLASS = "brx-ins-rule";
 export const DEL_RULE_CLASS = "brx-del-rule";
@@ -609,7 +611,133 @@ function lineChanges(oldText: string, newText: string, options: DiffOptions): Li
   });
 }
 
-/** Line-level marks for two code blocks (spec R18, D17). An equal line shows its new text (D52). */
+/** A line run with the line elements of each side. */
+type SpanRun = { kind: LineRun["kind"]; old: HTMLSpanElement[]; new: HTMLSpanElement[] };
+
+/** An atom between two lines of one side: a line break compares as a space and is never marked (spec D61). */
+function lineBreakAtom(line: HTMLSpanElement): Atom {
+  return { text: " ", sig: "", space: true, word: false, structural: true, node: line };
+}
+
+/** The atoms of the lines of one side, with a line break atom between two lines. */
+function regionAtoms(lines: Atom[][], spans: HTMLSpanElement[]): Atom[] {
+  return lines.flatMap((atoms, k) => (k === 0 ? atoms : [lineBreakAtom(spans[k] as HTMLSpanElement), ...atoms]));
+}
+
+/**
+ * Wraps the changed atoms of each line of a region with word marks, also on a
+ * line without a kept atom, so unmarked text is always kept text (spec R47, D62).
+ */
+function markLineWords(spans: HTMLSpanElement[], lines: Atom[][], changed: Set<Atom>, tag: "ins" | "del", className: string): void {
+  spans.forEach((span, k) => {
+    const atoms = lines[k] ?? [];
+    span.classList.add(LINE_WORDS_CLASS);
+    let piece: Atom[] = [];
+    const flush = () => {
+      wrapAtoms(core(piece), tag, className);
+      piece = [];
+    };
+    for (const atom of atoms) {
+      if (changed.has(atom)) piece.push(atom);
+      else flush();
+    }
+    flush();
+  });
+}
+
+/** The atoms that a diff of the two atom lists does not keep. */
+function changedAtoms(a: Atom[], b: Atom[]): Set<Atom> {
+  const changed = new Set<Atom>();
+  for (const run of diffAtoms(a, b)) if (run.kind !== "equal") for (const atom of [...run.old, ...run.new]) changed.add(atom);
+  return changed;
+}
+
+/** The start of the tail of a line: the first atom after its last gap of two or more whitespace characters that follows text; -1 without such a gap (spec D62). */
+function tailStart(atoms: Atom[]): number {
+  let text = false;
+  let start = -1;
+  atoms.forEach((x, k) => {
+    if (!x.space) text = true;
+    else if (text && k < atoms.length - 1 && (x.node.textContent ?? "").length >= 2) start = k + 1;
+  });
+  return start;
+}
+
+/** The heads and the tails of the lines of one side, each column as one atom list with line break atoms (spec D62). */
+function columns(lines: Atom[][], spans: HTMLSpanElement[]): { head: Atom[]; tail: Atom[] } {
+  const head: Atom[] = [];
+  const tail: Atom[] = [];
+  lines.forEach((atoms, k) => {
+    const t = tailStart(atoms);
+    if (k > 0) head.push(lineBreakAtom(spans[k] as HTMLSpanElement));
+    head.push(...(t < 0 ? atoms : atoms.slice(0, t)));
+    if (t >= 0) {
+      if (tail.length > 0) tail.push(lineBreakAtom(spans[k] as HTMLSpanElement));
+      tail.push(...atoms.slice(t));
+    }
+  });
+  return { head, tail };
+}
+
+/**
+ * Word marks inside the lines of one change region (spec R47, D61): the atoms
+ * of all old lines and of all new lines are diffed as the atoms of a block.
+ * When the lines have tails, for example a column of comments, the heads and
+ * the tails are also diffed as two columns, and the result with fewer changed
+ * words wins (D62). No marks when the region is not similar enough or over
+ * the atom limit.
+ */
+function markRegionWords(oldSpans: HTMLSpanElement[], newSpans: HTMLSpanElement[], oldLines: string[], newLines: string[]): void {
+  if (similarity(oldLines.join("\n"), newLines.join("\n")) < MIN_WORD_SIMILARITY) return;
+  const oldAtoms = oldSpans.map((span) => collect(span));
+  const newAtoms = newSpans.map((span) => collect(span));
+  const a = regionAtoms(oldAtoms, oldSpans);
+  const b = regionAtoms(newAtoms, newSpans);
+  if (a.length <= MAX_ATOMS && b.length <= MAX_ATOMS) {
+    let changed = changedAtoms(a, b);
+    const oc = columns(oldAtoms, oldSpans);
+    const nc = columns(newAtoms, newSpans);
+    if (oc.tail.length > 0 || nc.tail.length > 0) {
+      const split = new Set([...changedAtoms(oc.head, nc.head), ...changedAtoms(oc.tail, nc.tail)]);
+      if (wordCount([...split]) < wordCount([...changed])) changed = split;
+    }
+    markLineWords(oldSpans, oldAtoms, changed, "del", DEL_CLASS);
+    markLineWords(newSpans, newAtoms, changed, "ins", INS_CLASS);
+  }
+  for (const span of [...oldSpans, ...newSpans]) span.normalize();
+}
+
+/**
+ * The line runs of two code texts with their line elements (spec R18, R47).
+ * The removed and added runs between two equal runs are one change region:
+ * each line has its line mark, and the region gets word marks when its lines
+ * are similar. Each side of an equal run has its own text (D52).
+ */
+function codeRuns(oldText: string, newText: string, doc: Document, options: DiffOptions): SpanRun[] {
+  const runs = lineChanges(oldText, newText, options);
+  const out: SpanRun[] = [];
+  for (let i = 0; i < runs.length; ) {
+    const run = runs[i] as LineRun;
+    if (run.kind === "equal") {
+      out.push({ kind: "equal", old: run.old.map((l) => lineSpan(doc, l, null)), new: run.new.map((l) => lineSpan(doc, l, null)) });
+      i++;
+      continue;
+    }
+    let end = i;
+    while (end < runs.length && runs[end]?.kind !== "equal") end++;
+    const region = runs.slice(i, end);
+    const oldLines = region.flatMap((r) => r.old);
+    const newLines = region.flatMap((r) => r.new);
+    const oldSpans = oldLines.map((l) => lineSpan(doc, l, DEL_LINE_CLASS));
+    const newSpans = newLines.map((l) => lineSpan(doc, l, INS_LINE_CLASS));
+    if (oldSpans.length > 0 && newSpans.length > 0) markRegionWords(oldSpans, newSpans, oldLines, newLines);
+    for (const r of region) out.push({ kind: r.kind, old: oldSpans.splice(0, r.old.length), new: newSpans.splice(0, r.new.length) });
+    i = end;
+  }
+  return out;
+}
+
+/** Line-level marks for two code blocks, with word marks inside the changed lines (spec R18, R47, D17, D61). An equal line shows its new text (D52). */
 export function markCodeLines(
   oldText: string,
   newText: string,
@@ -619,10 +747,9 @@ export function markCodeLines(
 ): MarkResult<HTMLPreElement> {
   const { pre, code } = codeBlock(doc, lang);
   let changed = false;
-  for (const run of lineChanges(oldText, newText, options)) {
+  for (const run of codeRuns(oldText, newText, doc, options)) {
     if (run.kind !== "equal") changed = true;
-    const className = run.kind === "removed" ? DEL_LINE_CLASS : run.kind === "added" ? INS_LINE_CLASS : null;
-    for (const line of run.kind === "removed" ? run.old : run.new) code.append(lineSpan(doc, line, className));
+    code.append(...(run.kind === "removed" ? run.old : run.new));
   }
   return { unified: pre, changed };
 }
@@ -649,19 +776,19 @@ export function markCodeSides(
     for (; ahead > 0; ahead--) right.code.append(lineSpan(doc, "", FILLER_LINE_CLASS));
     for (; ahead < 0; ahead++) left.code.append(lineSpan(doc, "", FILLER_LINE_CLASS));
   };
-  for (const run of lineChanges(oldText, newText, options)) {
+  for (const run of codeRuns(oldText, newText, doc, options)) {
     if (run.kind === "removed") {
       changed = true;
       ahead += run.old.length;
-      for (const line of run.old) left.code.append(lineSpan(doc, line, DEL_LINE_CLASS));
+      left.code.append(...run.old);
     } else if (run.kind === "added") {
       changed = true;
       ahead -= run.new.length;
-      for (const line of run.new) right.code.append(lineSpan(doc, line, INS_LINE_CLASS));
+      right.code.append(...run.new);
     } else {
       fill();
-      for (const line of run.old) left.code.append(lineSpan(doc, line, null));
-      for (const line of run.new) right.code.append(lineSpan(doc, line, null));
+      left.code.append(...run.old);
+      right.code.append(...run.new);
     }
   }
   fill();

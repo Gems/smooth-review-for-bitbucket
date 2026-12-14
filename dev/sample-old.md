@@ -66,6 +66,24 @@ Each region has its own load balancer, its own database replica, and its own ale
 |---|---|
 | `audit.consumer.session-cache.max-idle-connections-per-node` | Number of sessions to the message broker that each node keeps open while no audit events arrive. |
 
+```yaml
+client:
+  attrs: { clientGroup: string, personType: string, riskRating: string, pep: boolean, ownAccount: boolean,
+           registerPeerGroup: string, clientPeerGroup: string, enhancedMonitoring: boolean }
+retry:
+  attempts: 3
+  backoff: linear
+timeout: 30s
+```
+
+```yaml
+steps:
+  - let: attrs    = { 'clientGroup': dictionary(ctx.attrs.clientGroup, 'client-aml-types'),   # for the finding
+                      'personType': dictionary(ctx.attrs.personType, 'person-types'),         # card, with the
+                      'pep': ctx.attrs.pep, 'ownAccount': ctx.attrs.ownAccount }               # CMES labels
+  - let: levels   = tm-levels(ctx: ctx)                                                        # every scope
+```
+
 ## Manual failover
 
 The on-call engineer moves traffic by hand in the **load balancer** console, as the [failover runbook](failover.md) says.

@@ -69,6 +69,27 @@ Each region has its own load balancer, its own database replica, and its own ale
 |---|---|
 | `audit.consumer.session-cache.max-idle-connections-per-node` | Number of sessions to the message broker that each node keeps open while no audit events arrive. A larger value makes the first events after a quiet period faster, but each open session costs memory on the broker. |
 
+```yaml
+client:
+  attrs: { clientGroup: string, personType: string, riskRating: string, monitoringType: string, pep: boolean,
+           investorRegType: string, ownAccount: boolean, registerPeerGroup: string, clientPeerGroup: string,
+           enhancedMonitoring: boolean }
+retry:
+  attempts: 5
+  backoff: exponential
+  jitter: true
+timeout: 30s
+```
+
+```yaml
+steps:
+  - let: attrs    = { 'clientId': tx.clientId,                                                # for the finding
+                      'amlType': dictionary(ctx.attrs.clientGroup, 'client-aml-types'),       # card, with the
+                      'personType': dictionary(ctx.attrs.personType, 'person-types'),         # CMES labels
+                      'ownAccount': ctx.attrs.ownAccount ? 'Y' : 'N' }
+  - let: levels   = tm-levels(ctx: ctx)                                                        # every scope
+```
+
 ## Rollback
 
 A release that fails its health checks rolls back to the last good image **without** a person. See the [rollback notes](rollback.md).
