@@ -159,9 +159,10 @@ export function createApi(fetcher: Fetcher = defaultFetcher) {
 
   /**
    * Data that changes while the page is open: the browser asks Bitbucket again
-   * and does not take its cached copy. Bitbucket sends the build statuses with
-   * `Cache-Control: max-age=900`, so the default cache mode gave the same
-   * statuses for 15 minutes (build-status-refresh B2, BD23).
+   * and does not take its cached copy. Bitbucket sends the PR and its build
+   * statuses with `Cache-Control: max-age=900`, so the default cache mode gave
+   * the same data for 15 minutes (spec D60; build-status-refresh B2, BD23).
+   * Requests by commit hash keep the cache: their data does not change.
    */
   const fresh = <T>(url: string, signal?: AbortSignal) => getJson<T>(url, signal, "no-cache");
 
@@ -170,7 +171,7 @@ export function createApi(fetcher: Fetcher = defaultFetcher) {
   return {
     async pullRequest(pr: PrRef, signal?: AbortSignal): Promise<PrInfo> {
       const url = `${repoPath(`${pr.workspace}/${pr.repo}`)}/pullrequests/${pr.id}`;
-      const raw = await getJson<RawPr>(url, signal);
+      const raw = await fresh<RawPr>(url, signal);
       const source = { fullName: raw.source?.repository?.full_name, commit: raw.source?.commit?.hash };
       const destination = { fullName: raw.destination?.repository?.full_name, commit: raw.destination?.commit?.hash };
       if (!source.fullName || !source.commit || !destination.fullName || !destination.commit) {

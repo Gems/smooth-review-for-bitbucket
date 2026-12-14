@@ -3,6 +3,7 @@
 ## 2026-12-14
 
 - The build block on the Overview tab shows a successful or failed build as soon as the pipeline ends. Before, it could show the build in progress for up to 15 minutes, and after that keep the in-progress icon for a finished build.
+- After a new push to the PR, **Rich diff** shows the new commits at once. Before, it could compare the old commits for up to 15 minutes.
 
 ## 2026-12-08
 

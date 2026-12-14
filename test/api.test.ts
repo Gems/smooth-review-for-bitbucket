@@ -26,6 +26,14 @@ describe("api", () => {
     expect(calls[0]?.init.redirect).toBe("error");
   });
 
+  it("asks Bitbucket again for the PR commits, not the browser cache, and keeps the cache for data by commit (D60)", async () => {
+    // Bitbucket sends the PR with Cache-Control: max-age=900 (checked on 2026-12-14).
+    const { api, calls } = fakeFetcher({ [PR_URL]: json(prBody()), [DIFFSTAT_URL]: json(diffstatBody) });
+    await api.pullRequest(PR);
+    await api.diffstat(DEST, SRC);
+    expect(calls.map((c) => c.init.cache)).toEqual(["no-cache", undefined]);
+  });
+
   it("follows diffstat pages and converts next links to same-origin paths", async () => {
     const next = "https://api.bitbucket.org/2.0/repositories/ws/repo/diffstat/src1..dst1?topic=true&page=2";
     const { api, calls } = fakeFetcher({
